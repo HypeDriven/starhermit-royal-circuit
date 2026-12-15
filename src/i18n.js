@@ -29,5 +29,7 @@ export function pname(name) {
   const s = String(name ?? '');
   const seat = /^Seat (\d+)$/.exec(s);
   if (seat) return T('Seat {n}', { n: seat[1] });
+  const again = /^(.+) II$/.exec(s);
+  if (again && hasKey(again[1])) return `${T(again[1])} II`;
   return T(s);
 }

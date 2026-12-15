@@ -191,7 +191,7 @@ const STEP_ACTIONS = new Set(['roll', 'deploy', 'move', 'capture', 'crown', 'com
     ok(r.ok, `daily ${d.date} validates (${r.problems.join('; ') || 'ok'})`);
   }
   // defective content is caught, never crashes
-  const bad = validateContent({ seed: 1, ruleset: { players: 5 } });
+  const bad = validateContent({ seed: 1, ruleset: { players: 7 } });
   ok(!bad.ok && bad.problems.length > 0, 'invalid content reported with problems');
 }
 

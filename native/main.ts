@@ -27,6 +27,7 @@ import { onSessionEnded, requestSignIn } from "starhermit:platform";
 import {
   AI, Content, Layout, Rules, SaveModel, SessionCtor,
   type GameEvent, type Lesson, type Move, type Results, type Session, type SessionOpts, type Snapshot, type Stage, type State,
+  type Ruleset,
 } from "./game.ts";
 import * as audio from "./audio.ts";
 import { N, S, T, pname } from "./i18n.ts";
@@ -38,8 +39,8 @@ import { applyTokens, initStyles } from "./style.ts";
 
 export type Screen = "title" | "setup" | "journey" | "learn" | "challenge" | "game";
 export type Overlay = "pause" | "settings" | "results" | "help" | "achievements" | "boards" | "profile" | "boardstate" | "confirm";
-export type Mode = "practice" | "daily" | "journey" | "learn" | "challenge" | "local" | "replay";
-export interface SetupCfg { players: number; aiLevel: number; humans: number; floats: number; exactFinish: boolean; blockades: boolean; safeTrack: boolean }
+export type Mode = "practice" | "quick" | "daily" | "journey" | "learn" | "challenge" | "local" | "replay";
+export interface SetupCfg { players: number; aiLevel: number; humans: number; floats: number; exactFinish: boolean; blockades: boolean; safeTrack: boolean; teams: boolean; doubling: boolean; captureToEnter: boolean }
 export interface ResultsView { lessonOnly: boolean; results: Results; newAch: string[] }
 export interface Lb { state: "posting" | "failed" | "posted"; rank?: number | null }
 
@@ -197,14 +198,27 @@ export function resumeSnapshot(): void {
   }
 }
 function findContent(id: string): Stage | Lesson | null {
+  if (/^daily-\d{4}-\d{2}-\d{2}$/.test(id)) {
+    const date = new Date(`${id.slice(6)}T00:00:00Z`);
+    const daily = Content.dailyForDate(date);
+    return daily.id === id ? daily : null;
+  }
   return Content.JOURNEY.find((s) => s.id === id) || Content.CHALLENGES.find((c) => c.id === id) || Content.LESSONS.find((l) => l.id === id) || null;
 }
 
 export function showSetup(mode: Mode, content: Stage | null = null, lesson: Lesson | null = null): void {
   app.mode = mode; app.content = content; app.lesson = lesson;
-  app.setupCfg = { players: 2, aiLevel: 2, humans: 1, floats: 4, exactFinish: true, blockades: true, safeTrack: true };
+  app.setupCfg = { players: 2, aiLevel: 2, humans: 1, floats: 4, exactFinish: true, blockades: true, safeTrack: true, teams: false, doubling: false, captureToEnter: false };
   hideAllOverlays();
   showScreen("setup", primaryPointer() === "coarse" ? null : "setup-start");
+}
+/** The optional house rules a setup screen switched on (absent when off, so saves stay compatible). */
+function houseRules(cfg: SetupCfg): Partial<Ruleset> {
+  return {
+    ...(cfg.teams && (cfg.players === 4 || cfg.players === 6) ? { teams: true } : {}),
+    ...(cfg.doubling ? { doubling: true } : {}),
+    ...(cfg.captureToEnter ? { captureToEnter: true } : {}),
+  };
 }
 export function setupStart(): void {
   const mode = app.mode!, cfg = app.setupCfg!, content = app.content, lesson = app.lesson;
@@ -214,12 +228,19 @@ export function setupStart(): void {
     for (let i = 1; i < cfg.players; i++) players.push({ kind: "ai", level: cfg.aiLevel, name: AI.aiName(cfg.aiLevel, i - 1) });
     startGame({
       mode, players, seed,
-      ruleset: { players: cfg.players, floats: cfg.floats, exactFinish: cfg.exactFinish, blockades: cfg.blockades, safeTrack: cfg.safeTrack },
+      ruleset: { players: cfg.players, floats: cfg.floats, exactFinish: cfg.exactFinish, blockades: cfg.blockades, safeTrack: cfg.safeTrack, ...houseRules(cfg) },
       ranked: false, undoAllowed: true,
+    });
+  } else if (mode === "quick") {
+    const { seed, ruleset } = Content.QUICK_RACE;
+    startGame({
+      mode, seed, ruleset,
+      players: [{ name: displayName(), kind: "human" }, { name: AI.aiName(1, 0), kind: "ai", level: 1 }],
+      ranked: false, undoAllowed: false,
     });
   } else if (mode === "local") {
     const players = Array.from({ length: cfg.players }, (_, i) => ({ name: `Seat ${i + 1}`, kind: "human" }));
-    startGame({ mode, players, seed, ruleset: { players: cfg.players }, ranked: false, undoAllowed: true });
+    startGame({ mode, players, seed, ruleset: { players: cfg.players, ...houseRules(cfg) }, ranked: false, undoAllowed: true });
   } else if (mode === "learn" && lesson) {
     startGame({
       mode, lesson, seed: lesson.ruleset.seed, ruleset: lesson.ruleset,
@@ -298,7 +319,7 @@ function updateProgression(results: Results): void {
   const mySeat = 0;
   st.gamesPlayed += 1;
   const me = results.rows.find((r) => r.seat === mySeat);
-  const won = results.winner === mySeat;
+  const won = results.winners.includes(mySeat);
   if (won) st.gamesWon += 1;
   st.captures += me?.captures ?? 0;
   st.crowned += me?.crowned ?? 0;
@@ -339,7 +360,7 @@ function updateProgression(results: Results): void {
 }
 function pushBoard(board: "daily" | "best", results: Results, score: number): void {
   const entry = {
-    contentId: results.contentId, won: results.winner === 0, score, turns: results.turns, seed: results.seed, durationMs: results.elapsedMs,
+    contentId: results.contentId, won: results.winners.includes(0), score, turns: results.turns, seed: results.seed, durationMs: results.elapsedMs,
     ruleset: app.session?.state.ruleset, version: 1, at: new Date(platform.nowMs()).toISOString(),
   };
   if (entry.score < 0 || entry.score > 100000 || entry.turns <= 0) return; // reject impossible
@@ -383,6 +404,7 @@ function enterGameScreen(): void {
 }
 export function objectiveText(): string {
   if (app.mode === "learn" && app.lesson) return T(app.lesson.steps[0]?.text || "Follow the lesson.");
+  if (app.mode === "quick") return T("First crown wins");
   const g = app.content?.goal;
   if (g) {
     if (g.type === "crown-first") return T("Be first to crown {n} float(s).", { n: g.count || 1 });
@@ -396,6 +418,7 @@ export function objectiveText(): string {
 export function modeName(): string {
   return app.mode === "journey" && app.content ? T("Journey {n}", { n: app.content.index })
     : app.mode === "daily" ? T("Daily Circuit")
+    : app.mode === "quick" ? T("Quick Race")
     : app.mode === "challenge" && app.content ? T(app.content.name)
     : app.mode === "learn" && app.lesson ? T(app.lesson.title)
     : app.mode === "local" ? T("Local Table") : T("Practice");
@@ -419,7 +442,7 @@ function onSessionEvent(events: GameEvent[], state: State): void {
     pass: "pass", turn: "turn", resign: "lose", gameover: null, undo: "undo",
   };
   for (const e of events) {
-    if (e.t === "gameover") sfxPlay(state.winner === 0 ? "win" : "lose");
+    if (e.t === "gameover") sfxPlay(state.winner === 0 || !!state.winners?.includes(0) || (app.mode === "local" && state.winner !== null) ? "win" : "lose");
     else if (SFX[e.t]) sfxPlay(SFX[e.t]!);
     if (e.t === "capture" && e.seat === 0) app.capturedThisGame += 1;
     if (e.t === "capture") haptic(30);
@@ -471,6 +494,12 @@ export function flowText(): string {
   if (s.isOver) return T("Game over");
   const acts = s.actions, cur = s.currentPlayer, ok = cur.kind !== "ai" && !app.inputLocked && !app.replay;
   const name = pname(cur.name);
+  if (app.mode === "local" && ok) {
+    // Pass-and-play: say whose turn it is so the device can be handed over.
+    return acts.type === "roll" ? T("{name} to roll…", { name })
+      : acts.type === "pass" ? T("{name} has no moves.", { name })
+      : acts.type === "moves" ? T("{name} is choosing…", { name }) : "—";
+  }
   return acts.type === "roll" ? (ok ? T("Your turn — roll!") : T("{name} to roll…", { name }))
     : acts.type === "pass" ? (ok ? T("No moves — you must pass.") : T("{name} has no moves.", { name }))
     : acts.type === "moves" ? (ok ? T("Rolled {n} — choose a float.", { n: acts.die }) : T("{name} is choosing…", { name }))
@@ -632,12 +661,13 @@ function showResults(lessonOnly = false): void {
   if (!s.progressionApplied) {
     s.progressionApplied = true;
     unlocksListedInResults = true;
-    try { updateProgression(results); } finally { unlocksListedInResults = false; }
+    // Pass-and-play seats are all people on one device: nothing is credited to seat 0's profile.
+    try { if (results.mode !== "local") updateProgression(results); } finally { unlocksListedInResults = false; }
   }
   if (!lessonOnly && app.lb === null) postToLeaderboard(results);
   const newAch = Object.keys(platform.save().achievements).filter((k) => !before.has(k));
   app.resultsView = { lessonOnly, results, newAch };
-  const won = results.winner === 0;
+  const won = results.winners.includes(0) || (app.mode === "local" && results.winner !== null);
   announce(`${T(won ? "Victory" : "Game over")}. ${resultSub() || ""}`, true);
   hideAllOverlays();
   showOverlay("results", primaryPointer() === "coarse" ? null : "results-next");
@@ -646,6 +676,8 @@ export function resultSub(): string {
   const r = app.resultsView?.results;
   if (!r) return "";
   const winnerName = pname(r.rows.find((x) => x.seat === r.winner)?.name ?? "");
+  const mate = r.winners.length === 2 ? pname(r.rows.find((x) => x.seat === r.winners.find((w) => w !== r.winner))?.name ?? "") : "";
+  if (mate && (r.reason === "crown-sweep" || r.reason === "crown-first")) return T("{name} and {mate} won as a team.", { name: winnerName, mate });
   switch (r.reason) {
     case "crown-sweep": return T("{name} crowned every float.", { name: winnerName });
     case "crown-first": return T("{name} reached the crown target first.", { name: winnerName });
@@ -677,7 +709,7 @@ export function lbLine(): string | null {
 /** The results panel's next recommended action. */
 export function nextAction(): { text: string; act: () => void } {
   const rv = app.resultsView;
-  const won = rv?.results.winner === 0;
+  const won = !!rv?.results.winners.includes(0);
   if (app.mode === "journey" && app.content && won && app.content.index < 40) {
     const next = Content.JOURNEY[app.content.index]!;
     return { text: T("Next: Stage {n}", { n: app.content.index + 1 }), act: () => showSetup("journey", next) };
@@ -692,6 +724,7 @@ export function retryCurrent(): void {
   if (app.mode === "learn") showSetup("learn", null, app.lesson);
   else if ((app.mode === "journey" || app.mode === "challenge") && app.content) showSetup(app.mode, app.content);
   else if (app.mode === "daily") showDaily();
+  else if (app.mode === "quick") showSetup("quick");
   else if (app.mode === "local") showSetup("local");
   else showSetup("practice");
 }

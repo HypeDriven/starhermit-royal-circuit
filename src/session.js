@@ -24,7 +24,7 @@ const HASH_EVERY = 10; // periodic state hashes in the replay envelope
 export class Session {
   /**
    * @param opts {
-   *   mode: 'learn'|'journey'|'daily'|'practice'|'challenge'|'local',
+   *   mode: 'learn'|'journey'|'daily'|'practice'|'quick'|'challenge'|'local',
    *   ruleset, seed, players: [{name, kind, level?}],
    *   content?: content definition, lesson?: lesson def,
    *   ranked: bool, undoAllowed: bool,
@@ -205,6 +205,7 @@ export class Session {
       mode: this.mode,
       contentId: this.content?.id || this.lesson?.id || null,
       winner: this.state.winner,
+      winners: this.state.winners ?? (this.state.winner === null ? [] : [this.state.winner]),
       reason: this.state.reason,
       turns: this.state.turnsPlayed,
       elapsedMs: elapsed,
@@ -218,10 +219,10 @@ export class Session {
   goalStatus() {
     const goal = this.content?.goal;
     if (!goal || goal.type === 'win' || !this.isOver) {
-      return { met: this.isOver && this.state.winner === this.primarySeat(), label: null };
+      return { met: this.isOver && this.isWinSeat(this.primarySeat()), label: null };
     }
     const me = this.state.players[this.primarySeat()];
-    const won = this.state.winner === me.seat;
+    const won = this.isWinSeat(me.seat);
     switch (goal.type) {
       case 'crown-first':
         return { met: me.crowned >= (goal.count || 1), label: T('Crown {n} float(s)', { n: goal.count || 1 }) };
@@ -235,6 +236,8 @@ export class Session {
         return { met: won, label: null };
     }
   }
+
+  isWinSeat(seat) { return this.state.winner === seat || (this.state.winners?.includes(seat) ?? false); }
 
   primarySeat() { return 0; } // human seats start at 0 in solo modes
 

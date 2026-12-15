@@ -16,7 +16,7 @@ import * as options from "../src/options.js";
 
 export interface Ruleset {
   players: number; floats: number; exactFinish: boolean; blockades: boolean; safeTrack: boolean; captures: boolean;
-  maxTurns: number; seed: number; goal?: { type: string; count: number }; forcedRolls?: number[];
+  maxTurns: number; seed: number; goal?: { type: string; count: number }; forcedRolls?: number[]; startProgress?: readonly number[]; teams?: boolean; doubling?: boolean; captureToEnter?: boolean;
 }
 export interface Player {
   seat: number; name: string; kind: string; color: number; floats: number[]; crowned: number; captures: number; invalid: number;
@@ -24,7 +24,7 @@ export interface Player {
 }
 export interface State {
   ruleset: Ruleset; tick: number; turnIndex: number; round: number; turnsPlayed: number; phase: string; die: number | null;
-  players: Player[]; winner: number | null; reason: string | null;
+  players: Player[]; winner: number | null; winners?: number[]; reason: string | null;
 }
 export interface Move { floatId: number; from: number; to: number; deploys: boolean; crowns: boolean; captures: unknown[] }
 export type Actions =
@@ -38,7 +38,7 @@ export interface ResultRow {
   place: number; seat: number; name: string; kind: string; breakdown: Breakdown; crowned: number; captures: number; invalid: number; resigned: boolean;
 }
 export interface Results {
-  mode: string; contentId: string | null; winner: number | null; reason: string | null; turns: number; elapsedMs: number;
+  mode: string; contentId: string | null; winner: number | null; winners: number[]; reason: string | null; turns: number; elapsedMs: number;
   rows: ResultRow[]; ranked: boolean; seed: number;
 }
 export interface Goal { type: string; count?: number }
@@ -100,11 +100,12 @@ interface RulesApi {
   PLAYER_DEFS: { key: string; name: string; color: number; shape: string }[]; REASON_TEXT: Record<string, string>;
   TRACK_LEN: number; DONE: number; SAFE_CELLS: number[];
   legalActions(s: State): Actions; circuitCell(r: Ruleset, seat: number, p: number): number | null; isSafeCell(r: Ruleset, c: number): boolean;
-  startCell(r: Ruleset, seat: number): number;
+  startCell(r: Ruleset, seat: number): number; partnerOf(r: Ruleset, seat: number): number | null;
 }
 interface AiApi { AI_LEVELS: { level: number; name: string }[]; aiName(level: number, idx: number): string }
 interface ContentApi {
   THEMES: Theme[]; LESSONS: Lesson[]; JOURNEY: Stage[]; CHALLENGES: Challenge[]; ACHIEVEMENTS: Achievement[];
+  QUICK_RACE: { seed: number; ruleset: Partial<Ruleset> & Pick<Ruleset, "players" | "floats" | "maxTurns"> };
   dailyForDate(d: Date): Daily; stageRuleset(s: Stage): Partial<Ruleset>; themeById(id: string): Theme;
 }
 type Pos = { x: number; y: number; z: number; angle?: number };

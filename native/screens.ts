@@ -199,8 +199,10 @@ function title(w: number, L: Layout): void {
     const cards: [string, string, string, string, () => void][] = [
       ["daily", "🌇", T("Daily Circuit"), rec ? T(rec.won ? "Today: won · score {score}" : "Today: played · score {score}", { score: rec.score }) : T("One shared race each day"), showDaily],
       ["journey", "🗺️", T("Journey"), done ? T("{n}/40 stages complete", { n: done }) : T("40 festival stages"), showJourney],
+      ["quick", "🏁", T("Quick Race"), T("First crown wins"), () => showSetup("quick")],
       ["learn", "📜", T("Learn"), T("Interactive lessons"), showLearn],
       ["practice", "🎋", T("Practice"), T("Unranked, undo allowed"), () => showSetup("practice")],
+      ["local", "🤝", T("Local Table"), T("Players at this table"), () => showSetup("local")],
       ["challenge", "⚡", T("Challenges"), T("Constrained goals"), showChallenges],
     ];
     ui.column("title-grid", () => {
@@ -249,12 +251,13 @@ function syncLabel(): string {
 function setup(w: number, L: Layout): void {
   const mode = app.mode!, cfg = app.setupCfg!, content = app.content, lesson = app.lesson;
   const titles: Record<string, string> = {
-    practice: N("Practice Match"), daily: N("Daily Circuit"), journey: N("Journey"), challenge: N("Challenge"), learn: N("Lesson"), local: N("Local Table"),
+    practice: N("Practice Match"), quick: N("Quick Race"), daily: N("Daily Circuit"), journey: N("Journey"), challenge: N("Challenge"), learn: N("Lesson"), local: N("Local Table"),
   };
   para(T(content?.name || lesson?.title || titles[mode] || "Set up"), w, "h2", "setup-h");
   if (lesson) para(T(lesson.intro), w, "muted", "setup-intro");
+  if (mode === "quick") para(T("Both crews start on the circuit. First crown wins."), w, "muted", "setup-intro");
   if (mode === "practice") {
-    seg("set-players", T("Players"), [2, 3, 4], cfg.players, w, (v) => { cfg.players = v; });
+    seg("set-players", T("Players"), [2, 3, 4, 5, 6], cfg.players, w, (v) => { cfg.players = v; });
     seg("set-ai", T("AI difficulty"), AI.AI_LEVELS.map((l) => l.level), cfg.aiLevel, w, (v) => { cfg.aiLevel = v; });
     seg("set-floats", T("Floats per player"), [2, 3, 4], cfg.floats, w, (v) => { cfg.floats = v; });
     ui.column("set-variants", () => {
@@ -262,28 +265,33 @@ function setup(w: number, L: Layout): void {
       toggleRow("set-exact", T("Exact finish (overshoot is wasted)"), cfg.exactFinish, w, (v) => { cfg.exactFinish = v; });
       toggleRow("set-blockades", T("Processions (blockades)"), cfg.blockades, w, (v) => { cfg.blockades = v; });
       toggleRow("set-safe", T("Lantern safe tiles"), cfg.safeTrack, w, (v) => { cfg.safeTrack = v; });
+      houseToggles(w, cfg);
     }, { spacing: 4, width: w });
   }
   if (mode === "local") {
-    seg("set-players", T("Players at this table"), [2, 3, 4], cfg.players, w, (v) => { cfg.players = v; });
+    seg("set-players", T("Players at this table"), [2, 3, 4, 5, 6], cfg.players, w, (v) => { cfg.players = v; });
+    ui.column("set-variants", () => {
+      para(T("Rule variants"), w, "field-label", "variants-h");
+      houseToggles(w, cfg);
+    }, { spacing: 4, width: w });
     para(T("Pass-and-play: everyone shares this device. Undo is allowed between turns."), w, "hint-line");
   }
   // summary card: rules, expected duration, ranked, assists
-  const dur = mode === "learn" ? T("~{n} min", { n: 2 }) : cfg.players === 2 && !content ? T("~{n} min", { n: "6–10" })
+  const dur = mode === "quick" ? T("~{n} min", { n: "1–3" }) : mode === "learn" ? T("~{n} min", { n: 2 }) : cfg.players === 2 && !content ? T("~{n} min", { n: "6–10" })
     : content && content.ruleset.players === 2 ? T("~{n} min", { n: "6–10" }) : T("~{n} min", { n: "10–15" });
   const ranked = mode === "daily" || mode === "journey" || mode === "challenge";
   const rules: string[] = [];
   if (mode === "practice") {
     rules.push(T("{n} players", { n: cfg.players }), T("{level} AI", { level: T(AI.AI_LEVELS.find((l) => l.level === cfg.aiLevel)!.name) }),
       T("{n} floats each", { n: cfg.floats }), T(cfg.exactFinish ? "exact finish" : "bounce finish"),
-      T(cfg.blockades ? "processions on" : "no processions"), T(cfg.safeTrack ? "lantern tiles" : "dark circuit"));
-  } else if (content) {
-    const r = content.ruleset;
+      T(cfg.blockades ? "processions on" : "no processions"), T(cfg.safeTrack ? "lantern tiles" : "dark circuit"), ...houseSummary(cfg));
+  } else if (content || mode === "quick") {
+    const r = mode === "quick" ? Content.QUICK_RACE.ruleset : content!.ruleset;
     rules.push(T("{n} players", { n: r.players }), T("{n} floats each", { n: r.floats ?? 4 }),
       T(r.exactFinish === false ? "bounce finish" : "exact finish"),
       T(r.safeTrack === false ? "no safe tiles" : "lantern tiles"),
       r.maxTurns ? T("limit {n} rounds", { n: r.maxTurns }) : T("no turn limit"));
-  } else if (mode === "local") rules.push(T("{n} players", { n: cfg.players }), T("standard rules"));
+  } else if (mode === "local") rules.push(T("{n} players", { n: cfg.players }), ...(houseSummary(cfg).length ? houseSummary(cfg) : [T("standard rules")]));
   else rules.push(T("scripted lesson dice"));
   const undo = mode === "practice" || mode === "local" || mode === "learn";
   const iw = w - 28;
@@ -298,6 +306,18 @@ function setup(w: number, L: Layout): void {
     { id: "setup-back", text: T("Back"), style: "btn-ghost", act: setupBack },
     { id: "setup-start", text: T("Start"), style: "btn-primary", act: setupStart },
   ], w, 10, "end");
+}
+function houseToggles(w: number, cfg: NonNullable<typeof app.setupCfg>): void {
+  if (cfg.players === 4 || cfg.players === 6) toggleRow("set-teams", T("Teams (opposite seats share the win)"), cfg.teams, w, (v) => { cfg.teams = v; });
+  toggleRow("set-doubling", T("Doubling (stacked floats move together)"), cfg.doubling, w, (v) => { cfg.doubling = v; });
+  toggleRow("set-capture", T("Capture a rival before the approach"), cfg.captureToEnter, w, (v) => { cfg.captureToEnter = v; });
+}
+function houseSummary(cfg: NonNullable<typeof app.setupCfg>): string[] {
+  return [
+    ...(cfg.teams && (cfg.players === 4 || cfg.players === 6) ? [T("teams")] : []),
+    ...(cfg.doubling ? [T("doubling")] : []),
+    ...(cfg.captureToEnter ? [T("capture first")] : []),
+  ];
 }
 function sumLine(id: string, k: string, v: string, w: number): void {
   const kw = textWidth(k, "sum-k");
@@ -507,6 +527,12 @@ function shapeMark(id: string, seat: number): void {
       if (def.shape === "square") { draw.roundRect(r.x, r.y, r.width, r.height, 3, color); draw.strokeRoundRect(r.x, r.y, r.width, r.height, 3, edge, 2); }
       else if (def.shape === "tri") {
         draw.polygon([[cx, r.y], [r.x + r.width, r.y + r.height], [r.x, r.y + r.height]], color);
+      } else if (def.shape === "diamond") {
+        draw.polygon([[cx, r.y], [r.x + r.width, cy], [cx, r.y + r.height], [r.x, cy]], color);
+      } else if (def.shape === "star") {
+        const pts: [number, number][] = [];
+        for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2 - Math.PI / 2, q = i % 2 ? rad * 0.5 : rad; pts.push([cx + Math.cos(a) * q, cy + Math.sin(a) * q]); }
+        draw.polygon(pts, color);
       } else if (def.shape === "hex") {
         const pts: [number, number][] = [];
         for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2 + Math.PI / 6; pts.push([cx + Math.cos(a) * rad, cy + Math.sin(a) * rad]); }
@@ -788,7 +814,7 @@ function resultsPanel(w: number, L: Layout): void {
   const s = app.session;
   if (!rv || !s) return;
   const { lessonOnly, results, newAch } = rv;
-  const won = results.winner === 0;
+  const won = results.winners.includes(0) || (app.mode === "local" && results.winner !== null);
   const goal = s.goalStatus();
   para(T("Results"), w, "h2", "results-h");
   ui.column("result-head", () => {
@@ -805,23 +831,25 @@ function resultsPanel(w: number, L: Layout): void {
     // the result table: Place, Player (with the score breakdown), Crowned, Captures, Score
     const small = L.phone;
     const heads = [T("Place"), T("Player"), T("Crowned"), T("Captures"), T("Score")];
-    const colW = (h: string, min: number): number => Math.max(min, textWidth(h, "th") + (small ? 8 : 20));
+    const tableWidth = w - 8; // row-line has 4 px of padding on each side
+    const colW = (h: string, min: number): number =>
+      Math.min(Math.floor(tableWidth / 5), Math.max(min, textWidth(h, "th") + (small ? 8 : 20)));
     const wPlace = colW(heads[0]!, 40), wCr = colW(heads[2]!, 50), wCap = colW(heads[3]!, 50), wSc = colW(heads[4]!, 56);
-    const wName = Math.max(80, w - wPlace - wCr - wCap - wSc);
+    const wName = tableWidth - wPlace - wCr - wCap - wSc;
     const rowFn = (id: string, cells: { text: string; w: number; cls: string; end?: boolean; extra?: string }[]): void => {
       ui.row(id, () => {
         cells.forEach((c, i) => ui.column(`${id}-${i}`, () => {
           para(c.text, c.w - 8, c.cls, `${id}-${i}-t`);
           if (c.extra) para(c.extra, c.w - 8, "breakdown", `${id}-${i}-b`);
         }, { width: c.w, align: c.end ? "end" : "start", spacing: 2, padding: { end: c.end ? 4 : 0 } }));
-      }, { style: "row-line", width: w, align: "start" });
+      }, { style: "row-line", width: w, spacing: 0, align: "start" });
     };
     rowFn("rt-head", [
       { text: heads[0]!, w: wPlace, cls: "th" }, { text: heads[1]!, w: wName, cls: "th" }, { text: heads[2]!, w: wCr, cls: "th", end: true },
       { text: heads[3]!, w: wCap, cls: "th", end: true }, { text: heads[4]!, w: wSc, cls: "th", end: true },
     ]);
     for (const row of results.rows) {
-      const cls = row.seat === results.winner ? "td-win" : "td";
+      const cls = results.winners.includes(row.seat) ? "td-win" : "td";
       const bd = Object.entries(row.breakdown.parts).filter(([, v]) => v !== 0).map(([k, v]) => `${T(SCORE_PARTS[k] || k)} ${v > 0 ? "+" : ""}${v}`).join("  ");
       rowFn(`rt-${row.seat}`, [
         { text: `#${row.place}`, w: wPlace, cls }, { text: pname(row.name), w: wName, cls, extra: bd }, { text: String(row.crowned), w: wCr, cls, end: true },

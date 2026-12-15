@@ -1,0 +1,36 @@
+# Quick Race from the title to a crown, using native touch throughout.
+# viewport 844x390@3
+until 600 Quick Race
+frames 30
+touch =Quick Race
+until 300 Expected duration
+frames 10
+save quick-race-setup
+touch =Start
+until 600 Hint
+frames 55
+touch =Turn
+until 160 Your turn — roll!
+save quick-race-before-roll
+touch Roll the festival die
+until 120 Float 1: capture!
+frames 5
+save quick-race-capture
+touch =Float 1: capture!
+until 500 Your turn — roll!
+frames 5
+touch Roll the festival die
+until 240 Float 1: move 4
+frames 5
+touch =Float 1: move 4
+until 500 Your turn — roll!
+frames 5
+touch Roll the festival die
+until 240 Float 1: CROWN
+frames 5
+touch Float 1: CROWN
+until 350 Watch Replay
+expect Victory!
+expect =2150
+expect =400
+save quick-race-results

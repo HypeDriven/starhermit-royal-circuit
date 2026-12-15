@@ -37,7 +37,7 @@ export function approachPos(ruleset, seat, step, y = BOARD_Y) {
 /** Crown (finish) position at the pavilion heart. */
 export function crownPos(seat = 0, y = BOARD_Y) {
   // small per-seat offset so crowned floats fan out around the dais
-  const a = -Math.PI / 2 + seat * (Math.PI / 2) + Math.PI / 8;
+  const a = -Math.PI / 2 + seat * (Math.PI / 3) + Math.PI / 8;
   return { x: Math.cos(a) * 1.1, y: y + 0.55, z: Math.sin(a) * 1.1, angle: a };
 }
 

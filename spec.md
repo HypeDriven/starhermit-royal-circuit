@@ -3,9 +3,9 @@
 **Document status:** running specification of the shipped game on the StarHermit engine.  
 **Game index:** 76  
 **Genre:** Turn-based race board  
-**Players:** 2–4 players depending on ruleset, plus practice AI  
+**Players:** 2–6 players depending on ruleset (practice AI or people sharing one device)  
 **Targets:** the StarHermit client (native) and browsers through the engine's web runtime; desktop, phones and tablets, landscape and portrait  
-**Implementation:** a StarHermit engine script game (engine 1.55.0, `engine.minor=55`): `native/*.ts` over the pure rules, AI, content, session and save modules in `src/`; the pavilion on `starhermit:scene`, every screen on `starhermit:ui`
+**Implementation:** a StarHermit engine script game (engine 1.62.0, `engine.minor=62`): `native/*.ts` over the pure rules, AI, content, session and save modules in `src/`; the pavilion on `starhermit:scene`, every screen on `starhermit:ui`
 
 ## 1. Product vision
 
@@ -42,6 +42,11 @@ Win by bringing every token home; expose rule variants before room creation. Res
 - **Learn:** interactive lessons introduce one rule at a time and require the player to perform the action.
 - **Journey:** authored progression with gradually combined mechanics and periodic mastery stages.
 - **Daily:** one shared seed and ruleset per UTC day, from the platform's clock (`serverNow()`), the device's when it has not answered.
+- **Quick Race:** a fixed, unranked duel. Each crew starts with two floats already on the track. The first crown wins. If nobody crowns a float by the end of ten rounds, the standings decide the winner.
+- **Local Table (pass-and-play):** two to six people share one device on the standard circuit, every seat a person ("Seat 1"…); the status line names whose turn it is, undo is allowed, and nothing is credited to the profile or records.
+- **House rules** (Practice and Local Table; each off by default and recorded in the ruleset only when on, so older saves and replays are unchanged): **Teams** (four or six seats: opposite seats are partners, and when either crowns every float both win; the results table and banner name both) · **Doubling** (own floats sharing a square move together on one roll until a capture breaks the stack; a stack on a lantern tile moves together too) · **Capture a rival before the approach** (a crew may not enter its approach lane until it has captured at least once; the roll is refused with the reason 'capture-first').
+- **Five and six seats:** the circuit is shared by up to six crews, starting on tiles 0/8/16/24/32 (five) and 0/7/13/20/27/33 (six); the two extra crews are Amethyst (diamond) and Teal (star), with their own palette entries including the colour-blind palette. Extra AI rivals reuse the rival names with an " II" suffix.
+- **Hosted play and online tables:** not offered (no live online matches, random tables or private rooms): they need a game server and matchmaking that this game does not have.
 - **Practice:** selectable difficulty, restart, undo where rules permit, and no effect on competitive rating.
 - **Challenge:** constrained goals such as move limits, speed targets, altered layouts, or restricted tools.
 - **Hosted play:** not offered (the browser build never used the dev server's room relay either). Hosted play without a server referee would not be recorded; a future version would use StarHermit rooms with a room-bound session whose server script referees the result.
@@ -83,8 +88,8 @@ The old media queries are layouts `native/screens.ts` picks from the window's lo
 
 ### Screens and overlays
 
-- **Title:** 🏮, the title and tagline, **▶ Play** (Practice setup), **↺ Resume saved game** for 30 s when an unfinished solo match is stored on this device, the mode cards (Daily Circuit with today's result, Journey with stages complete, Learn, Practice, Challenges), the chips (profile with the sync status when signed in, Achievements, Leaderboards, How to Play, Settings, Invite a friend when signed in) and **Sign in with StarHermit** for guests.
-- **Setup:** per mode the title, Practice's players (2–4), AI difficulty (1–3), floats per player (2–4) and rule variants (exact finish, processions, lantern tiles); a summary card of rules, expected duration, ranked or not and assists; Back and Start (focused for keyboards and pads).
+- **Title:** 🏮, the title and tagline, **▶ Play** (Practice setup), **↺ Resume saved game** for 30 s when an unfinished solo match is stored on this device, the mode cards (Daily Circuit with today's result, Journey with stages complete, Quick Race, Learn, Practice, Local Table, Challenges), the chips (profile with the sync status when signed in, Achievements, Leaderboards, How to Play, Settings, Invite a friend when signed in) and **Sign in with StarHermit** for guests.
+- **Setup:** per mode the title, Practice's players (2–6), AI difficulty (1–3), floats per player (2–4) and rule variants (exact finish, processions, lantern tiles, and the house rules below); Local Table's people at this table (2–6) and the house rules; a summary card of rules, expected duration, ranked or not and assists; Back and Start (focused for keyboards and pads).
 - **Journey map** (40 stage cells with stars, mastery stages framed, locked until the previous stage is done), **Learn** (six lessons, each unlocked by the one before), **Challenges** (six, with the best local score).
 - **Match HUD** as in Responsive layouts; the action tray has Roll (with the last die face), Pass (only when no move exists), Undo (Practice, Learn) and Hint; the turn banner, the caption line for sound captions, the lesson coach (Learn) and toasts at the top end.
 - **Pause:** Resume (first), Settings, How to Play, Restart (confirmed), Leave Game (confirmed; the solo match stays resumable).
@@ -205,7 +210,7 @@ No module mutates rules state except through a validated command. Rendering reco
 ## 6. StarHermit integration
 
 ### Packaging and launch
-- `starhermit.txt`: name, description, owner, `server=score-script.js`, cover, `launch=index.html`, `engine.api=1`, `engine.entry=native/main.ts`, `engine.version=1.55.0`, `engine.minor=55`, `engine.capabilities=platform,storage,clipboard`, the `control.*` keys and `engine.gamepad.*` buttons with their groups.
+- `starhermit.txt`: name, description, owner, `server=score-script.js`, cover, `launch=index.html`, `engine.api=1`, `engine.entry=native/main.ts`, `engine.version=1.62.0`, `engine.minor=62`, `engine.capabilities=platform,storage,clipboard`, the `control.*` keys and `engine.gamepad.*` buttons with their groups.
 - `npm run package` (`starhermit package --web .`) writes the web loader `index.html` and `starhermit-files.json`; `.starhermitignore` leaves out tests, tools, docs, the dev server and documents.
 
 ### Identity, saves and settings
@@ -292,9 +297,9 @@ The string tables include complete regional variants for `fr-BE`, `de-BE`, `en-S
 
 Cosmetic particle emitters use native GPU particles with automatic CPU fallback on devices or graphics tiers without GPU particle support.
 
-## Engine 1.55.0
+## Engine 1.62.0
 
-Browser play uses the WebGPU-only StarHermit 1.55.0 web runtime. Automatic ray-traced shadows are enabled on supported Vulkan devices, with mapped-shadow fallbacks elsewhere. Packaging creates block-compressed runtime textures and compressed glTF copies, retaining original image fallbacks.
+Browser play uses the WebGPU-only StarHermit 1.62.0 web runtime. Automatic ray-traced shadows are enabled on supported Vulkan devices, with mapped-shadow fallbacks elsewhere. Packaging creates block-compressed runtime textures and compressed glTF copies, retaining original image fallbacks.
 
 The help screen replays through retained native UI while its contents, options, layout and key bindings are unchanged.
 
@@ -304,4 +309,4 @@ Higher graphics tiers use native per-object motion blur for moving pieces and ef
 
 On engine 1.53.0 and later, browser play through WebGL 2 compiles a frame's shader programs together and holds that frame until they are linked, blends skinned meshes in one pass, reuses the window pass's depth, and uses a hardware WebGL 2 context when WebGPU's adapter is software.
 
-On engine 1.55.0 (host API minor 55), slow devices get the engine's resolution and quality budget at the lowest graphics levels.
+On engine 1.62.0 (host API minor 62), slow devices get the engine's resolution and quality budget at the lowest graphics levels.

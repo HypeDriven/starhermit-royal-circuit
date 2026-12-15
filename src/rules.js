@@ -37,6 +37,8 @@ export const START_CELLS = Object.freeze({
   2: Object.freeze([0, 20]),
   3: Object.freeze([0, 10, 20]),
   4: Object.freeze([0, 10, 20, 30]),
+  5: Object.freeze([0, 8, 16, 24, 32]),
+  6: Object.freeze([0, 7, 13, 20, 27, 33]),
 });
 
 /** Player identity palette (also used for shapes/icons in presentation). */
@@ -45,6 +47,8 @@ export const PLAYER_DEFS = Object.freeze([
   { key: 'jade', name: 'Jade', color: 0x1f9d55, shape: 'square' },
   { key: 'azure', name: 'Azure', color: 0x2470c8, shape: 'tri' },
   { key: 'gilded', name: 'Gilded', color: 0xd9a416, shape: 'hex' },
+  { key: 'amethyst', name: 'Amethyst', color: 0x8e44ad, shape: 'diamond' },
+  { key: 'teal', name: 'Teal', color: 0x17a2b8, shape: 'star' },
 ]);
 
 export const RULES_VERSION = 1;
@@ -52,7 +56,7 @@ export const RULES_VERSION = 1;
 /** Normalize + validate a ruleset. Throws on invalid combinations. */
 export function normalizeRuleset(opts = {}) {
   const players = opts.players ?? 4;
-  if (![2, 3, 4].includes(players)) throw new Error('ruleset.players must be 2, 3 or 4');
+  if (![2, 3, 4, 5, 6].includes(players)) throw new Error('ruleset.players must be 2..6');
   const floats = opts.floats ?? MAX_FLOATS;
   if (floats < 2 || floats > MAX_FLOATS) throw new Error('ruleset.floats must be 2..4');
   const rs = {
@@ -65,10 +69,26 @@ export function normalizeRuleset(opts = {}) {
     maxTurns: Math.max(0, opts.maxTurns | 0), // rounds per player; 0 = unlimited
     seed: (opts.seed ?? 1) >>> 0,
   };
+  // Optional house rules; absent unless on, so older rulesets and saves keep their meaning.
+  if (opts.teams) {
+    if (players !== 4 && players !== 6) throw new Error('ruleset.teams needs 4 or 6 players');
+    rs.teams = true;
+  }
+  if (opts.doubling) rs.doubling = true;
+  if (opts.captureToEnter) rs.captureToEnter = true;
   // Optional early-finish goal: a player who first crowns `count` floats wins
   // immediately (used by journey "Be first to crown N float(s)" stages).
   if (opts.goal && opts.goal.type === 'crown-first') {
     rs.goal = { type: 'crown-first', count: Math.max(1, opts.goal.count | 0) };
+  }
+  // Each crew starts at these positions relative to its own start tile.
+  if (opts.startProgress !== undefined) {
+    const progress = opts.startProgress;
+    if (!Array.isArray(progress) || progress.length !== floats ||
+        [...progress].some((p) => !Number.isInteger(p) || p < -1 || p >= DONE)) {
+      throw new Error('startProgress must give each float a position before the crown');
+    }
+    rs.startProgress = progress.slice();
   }
   if (Array.isArray(opts.forcedRolls)) {
     if (!opts.forcedRolls.every((v) => Number.isInteger(v) && v >= 1 && v <= 6)) {
@@ -77,6 +97,11 @@ export function normalizeRuleset(opts = {}) {
     rs.forcedRolls = opts.forcedRolls.slice();
   }
   return rs;
+}
+
+/** Seat sharing the win with `seat` in team play (opposite seat), else null. */
+export function partnerOf(ruleset, seat) {
+  return ruleset.teams ? (seat + ruleset.players / 2) % ruleset.players : null;
 }
 
 export function startCell(ruleset, seat) {
@@ -119,7 +144,7 @@ export function createGame(rulesetOpts, players) {
       name: p.name || PLAYER_DEFS[i].name,
       kind: p.kind || 'human',
       color: i,
-      floats: new Array(ruleset.floats).fill(-1),
+      floats: ruleset.startProgress?.slice() ?? new Array(ruleset.floats).fill(-1),
       crowned: 0,
       captures: 0,
       invalid: 0,
@@ -195,7 +220,7 @@ export function opponentsOnCell(state, seat, cell) {
  * Why can't this float move with this roll? Returns a reason code or null
  * if the move is legal. Codes (unit-tested):
  *  'game-over' | 'need-six-to-deploy' | 'already-crowned' |
- *  'overshoot' | 'blocked-by-procession' | null
+ *  'overshoot' | 'blocked-by-procession' | 'capture-first' | null
  */
 export function moveBlockReason(state, seat, floatId, roll) {
   if (state.phase === 'over') return 'game-over';
@@ -212,6 +237,7 @@ export function moveBlockReason(state, seat, floatId, roll) {
       return 'overshoot';
     }
   }
+  if (state.ruleset.captureToEnter && target >= TRACK_LEN && pl.captures < 1) return 'capture-first';
   // Processions block the path on circuit tiles (including the landing tile).
   const start = startCell(state.ruleset, seat);
   const from = Math.max(p + 1, 0);
@@ -288,6 +314,7 @@ function explainNoMoves(state, seat, die) {
     if (r === 'overshoot') return 'Every float would overshoot the crown — the roll must fit exactly.';
     if (r === 'blocked-by-procession') return 'Every path is blocked by an opposing procession.';
     if (r === 'already-crowned') return 'All floats are already crowned.';
+    if (r === 'capture-first') return 'No float may enter the approach before this crew has captured a rival.';
   }
   return 'No float can use this roll.';
 }
@@ -374,8 +401,15 @@ function applyMove(state, seat, floatId, events) {
 
   const from = pl.floats[floatId];
   const to = moveTarget(state, seat, floatId, state.die);
-  pl.floats[floatId] = to;
-  events.push({ t: 'move', seat, floatId, from, to, die: state.die });
+  // Doubling: own floats sharing this square travel together on one roll.
+  const movers = [floatId];
+  if (state.ruleset.doubling && from >= 0 && from < DONE) {
+    pl.floats.forEach((p, i) => { if (i !== floatId && p === from) movers.push(i); });
+  }
+  for (const id of movers) {
+    pl.floats[id] = to;
+    events.push({ t: 'move', seat, floatId: id, from, to, die: state.die });
+  }
   if (from === -1) events.push({ t: 'deploy', seat, floatId });
 
   // Captures on the landing circuit tile.
@@ -388,8 +422,10 @@ function applyMove(state, seat, floatId, events) {
     }
   }
   if (to === DONE) {
-    pl.crowned += 1;
-    events.push({ t: 'crown', seat, floatId });
+    for (const id of movers) {
+      pl.crowned += 1;
+      events.push({ t: 'crown', seat, floatId: id });
+    }
   }
 
   if (checkTerminal(state, events)) return null;
@@ -473,6 +509,8 @@ function checkTerminal(state, events) {
 function finish(state, winner, reason, events) {
   state.phase = 'over';
   state.winner = winner;
+  const mate = partnerOf(state.ruleset, winner);
+  if (mate !== null) state.winners = [winner, mate].sort((a, b) => a - b);
   state.reason = reason;
   state.die = null;
   events.push({ t: 'gameover', winner, reason });
@@ -508,7 +546,7 @@ export function rankPlayers(state) {
 export function scoreBreakdown(state, seat) {
   const pl = state.players[seat];
   const progress = pl.floats.reduce((s, p) => s + floatProgress(p), 0);
-  const win = state.winner === seat;
+  const win = state.winner === seat || (state.winners?.includes(seat) ?? false);
   const parts = {
     crowned: pl.crowned * 1000,
     progress: progress * 10,
@@ -529,6 +567,7 @@ export const REASON_TEXT = Object.freeze({
   'already-crowned': 'That float is already crowned.',
   overshoot: 'The roll overshoots the crown — it must fit exactly.',
   'blocked-by-procession': 'An opposing procession blocks the way.',
+  'capture-first': 'Capture a rival float before entering the approach.',
   'must-move': 'You have a legal move, so you cannot pass.',
   'game-over': 'The game is over.',
   'stale-tick': 'The game has moved on — refresh the state.',

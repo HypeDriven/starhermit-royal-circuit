@@ -41,7 +41,7 @@ import { MOTE_MAX, moteCount, particleCap, type Look } from "./quality.ts";
 const { RING_RADIUS, TILE_SIZE, WORKSHOP_RADIUS } = Layout;
 const { TRACK_LEN, DONE, SAFE_CELLS, PLAYER_DEFS } = Rules;
 /** Okabe–Ito colour-blind-safe player palette (blue/gold separation). */
-const CVD_COLORS = [0x0072b2, 0xe69f00, 0x56b4e9, 0xcc79a7];
+const CVD_COLORS = [0x0072b2, 0xe69f00, 0x56b4e9, 0xcc79a7, 0x009e73, 0xd55e00];
 const PI = Math.PI;
 type Pos = { x: number; y: number; z: number };
 export interface Hit { kind: "float" | "die" | "cell"; seat?: number; floatId?: number; cell?: number }
@@ -363,11 +363,11 @@ function build(): void {
     bulbs: track(new MeshBasicMaterial({ color: 0xffffff })),
     wire: track(new LineBasicMaterial({ color: 0x1a1420, transparent: true, opacity: 0.8 })),
   };
-  playerMats = [0, 1, 2, 3].map((s) => surface({
+  playerMats = [0, 1, 2, 3, 4, 5].map((s) => surface({
     color: playerColor(s), roughness: 0.4, metalness: 0.1, emissive: playerColor(s), emissiveIntensity: 0.12,
     clearcoat: 0.5, clearcoatRoughness: 0.4, envMapIntensity: 0.22,
   }, "physical"));
-  playerLaneMats = [0, 1, 2, 3].map((s) => surface({ color: playerColor(s), roughness: 0.55, transparent: true, opacity: 0.88, envMapIntensity: 0.12 }, "standard"));
+  playerLaneMats = [0, 1, 2, 3, 4, 5].map((s) => surface({ color: playerColor(s), roughness: 0.55, transparent: true, opacity: 0.88, envMapIntensity: 0.12 }, "standard"));
   dieMats = [3, 4, 1, 6, 2, 5].map((v) => surface({
     color: 0xffffff, map: cachedTex(`pip${v}`, () => pipTexture(v)), roughness: 0.35, clearcoat: 0.7, clearcoatRoughness: 0.2, envMapIntensity: 0.25,
   }, "physical"));
@@ -401,6 +401,8 @@ function build(): void {
     square: track(new BoxGeometry(0.72, 0.72, 0.72)),
     tri: track(new ConeGeometry(0.5, 0.95, 3)),
     hex: track(new CylinderGeometry(0.46, 0.46, 0.55, 6)),
+    diamond: track(new CylinderGeometry(0.5, 0.5, 0.55, 4)),
+    star: track(new CylinderGeometry(0.5, 0.3, 0.55, 5)),
   };
 
   const envLayer = new Group(), gameLayer = new Group(), ghostLayer = new Group(), fxLayer = new Group();

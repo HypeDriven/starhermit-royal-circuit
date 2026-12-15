@@ -16,6 +16,17 @@ import { hashSeed } from './rng.js';
 export const CONTENT_VERSION = 1;
 export const BUILD_VERSION = '1.0.0';
 
+// A symmetric head start. Each leading float is ten steps from its crown,
+// with a rival's second float two tiles ahead on the shared track.
+export const QUICK_RACE = Object.freeze({
+  seed: 1162,
+  ruleset: Object.freeze({
+    players: 2, floats: 2, maxTurns: 10,
+    startProgress: Object.freeze([34, 16]),
+    goal: Object.freeze({ type: 'crown-first', count: 1 }),
+  }),
+});
+
 /* ------------------------------------------------------------------ */
 /* Themes — five visual themes (presentation palettes + scene params)  */
 /* ------------------------------------------------------------------ */

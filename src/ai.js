@@ -144,5 +144,6 @@ export function aiName(level, idx) {
     3: ['Pavilion Sage', 'Ember Herald', 'Moon Regent'],
   };
   const list = names[level] || names[1];
-  return list[idx % list.length];
+  // Tables of five or six seats reuse the names with a second-round suffix.
+  return list[idx % list.length] + (idx >= list.length ? ' II' : '');
 }

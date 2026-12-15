@@ -1,0 +1,22 @@
+# Pass-and-play from the title menu: Local Table with three people on one device, no computer seats.
+# viewport 1280x800@1
+until 600 Daily Circuit
+frames 30
+click =Local Table
+until 300 Pass-and-play
+click =3
+frames 5
+expect 3 players
+click =Start
+until 600 Seat 1 to roll
+repeat 30000 until Seat 2 to roll
+key Enter 1
+frames 20
+end
+repeat 30000 until Seat 3 to roll
+key Enter 1
+frames 20
+end
+frames 10
+expect Seat 3 to roll
+save local-table

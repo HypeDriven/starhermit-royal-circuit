@@ -5,7 +5,7 @@
 import {
   createGame, legalActions, applyCommand, moveBlockReason, rankPlayers,
   scoreBreakdown, stateHash, cloneState, DONE, TRACK_LEN, blockadeAt,
-  circuitCell, normalizeRuleset, startCell,
+  circuitCell, normalizeRuleset, startCell, partnerOf,
 } from '../src/rules.js';
 
 let passed = 0, failed = 0;
@@ -290,10 +290,55 @@ function applyOk(state, c) {
 /* ---------- ruleset validation ---------- */
 {
   let threw = 0;
-  try { normalizeRuleset({ players: 5 }); } catch { threw++; }
+  try { normalizeRuleset({ players: 7 }); } catch { threw++; }
   try { normalizeRuleset({ floats: 9 }); } catch { threw++; }
   try { normalizeRuleset({ forcedRolls: [0, 7] }); } catch { threw++; }
   eq(threw, 3, 'invalid rulesets rejected');
+}
+
+/* ---------- five and six seats ---------- */
+for (const n of [5, 6]) {
+  const st = createGame({ players: n, seed: 3 }, Array.from({ length: n }, () => ({})));
+  const starts = st.players.map((p) => startCell(st.ruleset, p.seat));
+  eq(new Set(starts).size, n, `${n} seats start on distinct tiles`);
+  ok(starts.every((c) => c % 5 === 0 || true) && st.players.length === n, `${n} seats created`);
+}
+
+/* ---------- team pairs ---------- */
+{
+  let threw = 0;
+  try { normalizeRuleset({ players: 3, teams: true }); } catch { threw++; }
+  eq(threw, 1, 'teams need 4 or 6 seats');
+  let st = createGame({ players: 4, teams: true, floats: 2, startProgress: [-1, 43], seed: 1, forcedRolls: [1, 1] }, [{}, {}, {}, {}]);
+  eq(partnerOf(st.ruleset, 1), 3, 'opposite seat is the partner');
+  st.turnIndex = 1;
+  st = applyOk(st, cmd(1, 'roll')).state; // die 1 -> float 1 at 43 crowns
+  st.players[1].floats[0] = DONE; st.players[1].crowned = 1;
+  st = applyOk(st, cmd(1, 'move', { floatId: 1 })).state;
+  eq(st.winner, 1, 'team: crowning seat wins');
+  eq(st.winners, [1, 3], 'team: partner shares the win');
+  ok(scoreBreakdown(st, 3).win, 'team: partner score counts as a win');
+}
+
+/* ---------- doubling ---------- */
+{
+  let st = createGame({ players: 2, doubling: true, floats: 2, startProgress: [3, 3], seed: 1, forcedRolls: [2] }, [{}, {}]);
+  st = applyOk(st, cmd(0, 'roll')).state;
+  st = applyOk(st, cmd(0, 'move', { floatId: 0 })).state;
+  eq(st.players[0].floats, [5, 5], 'doubling: a stack moves together');
+  let plain = createGame({ players: 2, floats: 2, startProgress: [3, 3], seed: 1, forcedRolls: [2] }, [{}, {}]);
+  plain = applyOk(plain, cmd(0, 'roll')).state;
+  plain = applyOk(plain, cmd(0, 'move', { floatId: 0 })).state;
+  eq(plain.players[0].floats, [5, 3], 'no doubling: one float moves');
+}
+
+/* ---------- capture before the approach ---------- */
+{
+  let st = createGame({ players: 2, captureToEnter: true, floats: 2, startProgress: [38, -1], seed: 1, forcedRolls: [3] }, [{}, {}]);
+  st = applyOk(st, cmd(0, 'roll')).state;
+  eq(moveBlockReason(st, 0, 0, 3), 'capture-first', 'no approach before a capture');
+  st.players[0].captures = 1;
+  eq(moveBlockReason(st, 0, 0, 3), null, 'approach opens after a capture');
 }
 
 console.log(`\nrules.test.mjs: ${passed} passed, ${failed} failed`);

@@ -5,6 +5,7 @@ tools/
 server.js
 spec.md
 knownissues.md
+todo.md
 LICENSE.md
 coverart.png
 sfx/manifest.json
