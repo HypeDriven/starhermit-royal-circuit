@@ -12,7 +12,7 @@
     "metadataSource": "starhermit.txt",
     "createdAt": "2026-09-01T07:01:06.972628+00:00",
     "coverArtSource": "manifest",
-    "coverArtUpdatedAt": "2026-12-17T17:45:44.320138+00:00",
+    "coverArtUpdatedAt": "2026-12-18T19:02:19.800747+00:00",
     "submittedByUserId": "2712e04e-461b-4d23-81ae-e40b429128a8",
     "submittedByUsername": "starhermit",
     "hosting": {
@@ -22,9 +22,9 @@
       "pinnedCommitSha": null,
       "deployedCommitSha": null,
       "deployError": null,
-      "deployedAt": "2026-12-17T17:45:44.295985+00:00",
+      "deployedAt": "2026-12-18T19:02:19.786804+00:00",
       "externalLaunchUrl": null,
-      "engineVersion": "1.71.0",
+      "engineVersion": "1.72.0",
       "deployWarning": null
     },
     "description": "Roll dice and race four tokens around a shared track, using captures and safe spaces to reach home first.",
@@ -36,10 +36,10 @@
     "links": [],
     "isDisabled": false
   },
-  "publishedAt": "2026-12-17T17:45:44.467Z",
-  "sourceCommit": "fc042e7a51e28c4973454ca6566cf99d28c216d2",
-  "bytesReceived": 2192186,
-  "archiveSha256": "867966cec9b9de5cdd975bf506cbc41dc34229943b9ee9bfacfa90123342ee5b",
+  "publishedAt": "2026-12-18T19:02:19.924Z",
+  "sourceCommit": "dd201f2b35cffad28ad96e35451a9bffe58660f5",
+  "bytesReceived": 2192211,
+  "archiveSha256": "b2a468575c6345a5f605cbeb0dabd1a749cf5dfa0979d123f08475115186c03a",
   "indexSha256": "e44bfef0bed28a14f262f74331e06d59ed4cdb8ee11663f6eb15c3527d73ac87",
   "result": {
     "staged": false,
@@ -48,10 +48,10 @@
     "clientPublished": true,
     "serverImageLoaded": false,
     "imageDigest": null,
-    "bytesReceived": 2192186,
+    "bytesReceived": 2192211,
     "mode": "replace",
     "filesRemoved": 0,
-    "engineVersion": "1.71.0",
+    "engineVersion": "1.72.0",
     "deployWarning": null
   },
   "liveVerification": {
